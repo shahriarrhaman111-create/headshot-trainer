@@ -1,175 +1,87 @@
 import SwiftUI
 
-@main
-struct HeadshotTrainerApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-                .preferredColorScheme(.dark)
-        }
-    }
-}
-
 struct ContentView: View {
-    @State private var sensitivity = 85.0
-    @State private var fireButtonSize = 48.0
-    @State private var session = false
     @State private var hits = 0
     @State private var attempts = 0
-    @State private var target = CGPoint(x: 0.5, y: 0.45)
+    @State private var target = CGPoint(x: 0.5, y: 0.35)
+    @State private var sensitivity = 65.0
+    @State private var fireButton = 55.0
 
-    var accuracy: Int {
-        guard attempts > 0 else { return 0 }
-        return Int((Double(hits) / Double(attempts) * 100).rounded())
-    }
+    private var accuracy: Int { attempts == 0 ? 0 : Int((Double(hits) / Double(attempts) * 100).rounded()) }
 
     var body: some View {
-        NavigationStack {
+        ZStack {
+            Color(red: 0.055, green: 0.075, blue: 0.11).ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 18) {
-                    header
+                    VStack(spacing: 6) {
+                        Text("HEADSHOT TRAINER").font(.system(size: 25, weight: .black, design: .rounded)).foregroundStyle(.white)
+                        Text("Aim practice • Not connected to Free Fire").font(.caption).foregroundStyle(.white.opacity(0.65))
+                    }.padding(.top, 24)
 
-                    HStack(spacing: 12) {
-                        statCard(title: "HITS", value: "\(hits)")
-                        statCard(title: "ATTEMPTS", value: "\(attempts)")
-                        statCard(title: "ACCURACY", value: "\(accuracy)%")
+                    HStack(spacing: 10) {
+                        stat("HITS", value: hits)
+                        stat("ATTEMPTS", value: attempts)
+                        stat("ACCURACY", value: accuracy, suffix: "%")
                     }
 
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("AIM PRACTICE")
-                            .font(.headline)
-                        Text("Tap the target as it moves. This is a standalone trainer; it does not connect to or modify Free Fire.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-
-                        GeometryReader { proxy in
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 18)
-                                    .fill(Color(red: 0.08, green: 0.10, blue: 0.14))
-                                Circle()
-                                    .stroke(.white.opacity(0.10), lineWidth: 1)
-                                    .frame(width: 190, height: 190)
-                                Circle()
-                                    .stroke(.white.opacity(0.10), lineWidth: 1)
-                                    .frame(width: 120, height: 120)
-                                Circle()
-                                    .fill(Color.red)
-                                    .frame(width: 34, height: 34)
-                                    .overlay(Circle().stroke(.white, lineWidth: 2))
-                                    .position(
-                                        x: max(24, min(proxy.size.width - 24, target.x * proxy.size.width)),
-                                        y: max(24, min(proxy.size.height - 24, target.y * proxy.size.height))
-                                    )
-                                    .onTapGesture {
-                                        guard session else { return }
-                                        hits += 1
-                                        attempts += 1
-                                        moveTarget()
-                                    }
-                                if !session {
-                                    Text("PRESS START")
-                                        .font(.title3.bold())
-                                        .foregroundStyle(.white.opacity(0.8))
+                    GeometryReader { geo in
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 22).fill(Color(red: 0.10, green: 0.14, blue: 0.20))
+                            Path { p in
+                                for x in stride(from: 0.0, through: 1.0, by: 0.1) {
+                                    p.move(to: CGPoint(x: geo.size.width * x, y: 0)); p.addLine(to: CGPoint(x: geo.size.width * x, y: geo.size.height))
                                 }
-                            }
-                            .clipShape(RoundedRectangle(cornerRadius: 18))
+                                for y in stride(from: 0.0, through: 1.0, by: 0.1) {
+                                    p.move(to: CGPoint(x: 0, y: geo.size.height * y)); p.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height * y))
+                                }
+                            }.stroke(.white.opacity(0.07), lineWidth: 1)
+                            Circle().stroke(.red.opacity(0.8), lineWidth: 2).frame(width: 54, height: 54).position(x: target.x * geo.size.width, y: target.y * geo.size.height)
+                            Circle().fill(.red).frame(width: 12, height: 12).position(x: target.x * geo.size.width, y: target.y * geo.size.height)
                         }
-                        .frame(height: 280)
-
-                        Button(session ? "END SESSION" : "START PRACTICE") {
-                            session.toggle()
-                            if session {
-                                hits = 0
-                                attempts = 0
-                                moveTarget()
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            attempts += 1
+                            let dx = location.x - target.x * geo.size.width
+                            let dy = location.y - target.y * geo.size.height
+                            if hypot(dx, dy) < 30 { hits += 1 }
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                target = CGPoint(x: CGFloat.random(in: 0.12...0.88), y: CGFloat.random(in: 0.12...0.88))
                             }
                         }
-                        .buttonStyle(PrimaryButtonStyle())
                     }
-                    .padding(16)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22))
+                    .frame(height: 310)
 
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("SETTINGS GUIDE")
-                            .font(.headline)
-                        settingRow(title: "Sensitivity reference", value: $sensitivity, range: 1...100)
-                        settingRow(title: "Fire button size reference", value: $fireButtonSize, range: 30...100)
-                        Text("These are practice notes only. They do not change in-game settings automatically. Apply values manually in Free Fire's settings and adjust to your comfort.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(16)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 22))
+                    Text("Tap the red target as quickly and accurately as you can.").font(.subheadline).foregroundStyle(.white.opacity(0.75))
 
-                    Button("RESET STATS") {
-                        hits = 0
-                        attempts = 0
-                        session = false
+                    VStack(spacing: 14) {
+                        setting("Sensitivity reference", value: $sensitivity)
+                        setting("Fire button size reference", value: $fireButton)
                     }
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 20)
-                }
-                .padding()
+                    .padding(18).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+
+                    Button("RESET SESSION") { hits = 0; attempts = 0 }
+                        .font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        .padding(.vertical, 14).frame(maxWidth: .infinity)
+                        .background(Color.orange, in: RoundedRectangle(cornerRadius: 14))
+                }.padding(.horizontal, 18).padding(.bottom, 28)
             }
-            .background(Color(red: 0.035, green: 0.045, blue: 0.065))
-            .navigationBarHidden(true)
         }
+        .preferredColorScheme(.dark)
     }
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("HEADSHOT")
-                    .font(.system(size: 27, weight: .black, design: .rounded))
-                Text("AIM TRAINER  •  iOS")
-                    .font(.caption.weight(.bold))
-                    .tracking(2)
-                    .foregroundStyle(.red)
-            }
-            Spacer()
-            Image(systemName: "scope")
-                .font(.system(size: 34, weight: .medium))
-                .foregroundStyle(.red)
-        }
-        .padding(.vertical, 8)
-    }
-
-    private func statCard(title: String, value: String) -> some View {
+    private func stat(_ label: String, value: Int, suffix: String = "") -> some View {
         VStack(spacing: 5) {
-            Text(value).font(.title2.bold()).monospacedDigit()
-            Text(title).font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+            Text("\(value)\(suffix)").font(.system(size: 22, weight: .bold, design: .rounded)).foregroundStyle(.white)
+            Text(label).font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.55))
+        }.frame(maxWidth: .infinity).padding(.vertical, 13).background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func setting(_ title: String, value: Binding<Double>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack { Text(title).foregroundStyle(.white); Spacer(); Text("\(Int(value.wrappedValue))").foregroundStyle(.orange).monospacedDigit() }
+            Slider(value: value, in: 1...100).tint(.orange)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    private func settingRow(title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text(title).font(.subheadline)
-                Spacer()
-                Text("\(Int(value.wrappedValue))").font(.subheadline.bold()).monospacedDigit()
-            }
-            Slider(value: value, in: range)
-                .tint(.red)
-        }
-    }
-
-    private func moveTarget() {
-        target = CGPoint(x: Double.random(in: 0.12...0.88), y: Double.random(in: 0.12...0.88))
-    }
-}
-
-struct PrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
-            .background(Color.red.opacity(configuration.isPressed ? 0.65 : 1), in: RoundedRectangle(cornerRadius: 14))
-            .foregroundStyle(.white)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
     }
 }
